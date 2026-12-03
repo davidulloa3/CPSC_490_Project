@@ -80,24 +80,44 @@ def validate_candle(candle):
 
     return errors
 
+
 def remove_duplicates(candles):
-    unique_candles = []
-    seen = set()
+    unique_candles = {}
 
     for candle in candles:
+        # Identify each stock record
         key = (
-            candle["symbol"],
-            candle["timestamp"]
+            candle["symbol"].upper(),
+            normalize_timestamp(candle["timestamp"]),
+            candle.get("interval", "5m")
         )
 
-        if key in seen:
-            print(f"Duplicate found: {key}")
-            continue
+        if key in unique_candles:
+            existing = unique_candles[key]
 
-        seen.add(key)
-        unique_candles.append(candle)
+            # Compare the stock price information
+            fields = [
+                "open", "high", "low",
+                "close", "volume"
+            ]
 
-    return unique_candles
+            identical = all(
+                existing[field] == candle[field]
+                for field in fields
+            )
+
+            if identical:
+                print(f"Identical duplicate found: {key}")
+                continue
+
+            # Two records have conflicting information
+            raise ValueError(
+                f"Conflicting duplicate record: {key}"
+            )
+
+        unique_candles[key] = candle
+
+    return list(unique_candles.values())
 
 
 def normalize_timestamp(timestamp):

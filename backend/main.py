@@ -53,6 +53,12 @@ def get_stock_candles(symbol: str):
             status_code=503,
             detail="Stock dataset is unavailable"
         )
+    
+    except ValueError:
+        raise HTTPException(
+        status_code=503,
+        detail="Stock dataset failed validation"
+    )
 
     # Filter data by stock symbol
     matching_candles = [

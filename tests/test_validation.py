@@ -171,6 +171,45 @@ class TestMissingIntervals(unittest.TestCase):
         self.assertEqual(gaps, [])
 
 
+class TestDuplicateConflicts(unittest.TestCase):
+
+    def setUp(self):
+        self.candle = {
+            "symbol": "AAPL",
+            "timestamp": "2026-11-18T14:30:00Z",
+            "open": 150.0,
+            "high": 155.0,
+            "low": 148.0,
+            "close": 153.0,
+            "volume": 10000
+        }
+
+    # Test 19: Detect conflicting duplicates
+    def test_conflicting_duplicate(self):
+        second = self.candle.copy()
+        second["close"] = 154.0
+
+        with self.assertRaises(ValueError):
+            remove_duplicates([
+                self.candle, second
+            ])
+
+    # Test 20: Detect duplicate timestamps
+    # representing the same moment
+    def test_equivalent_timestamp_duplicate(self):
+        second = self.candle.copy()
+        second["timestamp"] = (
+            "2026-11-18T09:30:00-05:00"
+        )
+
+        cleaned = remove_duplicates([
+            self.candle, second
+        ])
+
+        self.assertEqual(len(cleaned), 1)
+
+
+
 
 
 if __name__ == "__main__":
