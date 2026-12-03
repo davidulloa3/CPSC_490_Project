@@ -1,7 +1,7 @@
 
 import unittest
 
-from backend.validation import validate_candle, remove_duplicates
+from backend.validation import validate_candle, remove_duplicates, find_missing_intervals, normalize_timestamp
 
 
 class TestStockValidation(unittest.TestCase):
@@ -111,6 +111,65 @@ class TestTimestampNormalization(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             normalize_timestamp(timestamp)
+
+
+class TestMissingIntervals(unittest.TestCase):
+
+    # Test 16: Detect missing 5-minute bar
+    def test_missing_interval(self):
+        candles = [
+            {
+                "symbol": "AAPL",
+                "timestamp": "2026-11-18T14:30:00Z"
+            },
+            {
+                "symbol": "AAPL",
+                "timestamp": "2026-11-18T14:40:00Z"
+            }
+        ]
+
+        gaps = find_missing_intervals(candles)
+
+        self.assertEqual(len(gaps), 1)
+        self.assertEqual(
+            gaps[0]["missing_timestamps"],
+            ["2026-11-18T14:35:00Z"]
+        )
+
+    # Test 17: Dataset without gaps
+    def test_no_missing_intervals(self):
+        candles = [
+            {
+                "symbol": "AAPL",
+                "timestamp": "2026-11-18T14:30:00Z"
+            },
+            {
+                "symbol": "AAPL",
+                "timestamp": "2026-11-18T14:35:00Z"
+            }
+        ]
+
+        gaps = find_missing_intervals(candles)
+
+        self.assertEqual(gaps, [])
+
+    # Test 18: Do not flag overnight market closure
+    def test_overnight_gap(self):
+        candles = [
+            {
+                "symbol": "AAPL",
+                "timestamp": "2026-11-18T20:55:00Z"
+            },
+            {
+                "symbol": "AAPL",
+                "timestamp": "2026-11-19T14:30:00Z"
+            }
+        ]
+
+        gaps = find_missing_intervals(candles)
+
+        self.assertEqual(gaps, [])
+
 
 
 

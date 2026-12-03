@@ -1,7 +1,7 @@
 
-from datetime import datetime
 from math import isfinite
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta, time
+from zoneinfo import ZoneInfo
 
 
 REQUIRED_FIELDS = [
@@ -117,6 +117,86 @@ def normalize_timestamp(timestamp):
     return utc_date.isoformat(
         timespec="seconds"
     ).replace("+00:00", "Z")
+
+
+def find_missing_intervals(candles, interval_minutes=5):
+    # Check that the interval is valid
+    if interval_minutes <= 0:
+        raise ValueError("Interval must be positive")
+
+    market_timezone = ZoneInfo("America/New_York")
+    grouped_data = {}
+
+    # Organize timestamps by stock symbol
+    for candle in candles:
+        symbol = candle["symbol"].upper()
+
+        timestamp = normalize_timestamp(
+            candle["timestamp"]
+        )
+
+        date = datetime.fromisoformat(
+            timestamp.replace("Z", "+00:00")
+        )
+
+        grouped_data.setdefault(symbol, []).append(date)
+
+    gaps = []
+
+    # Check each stock separately
+    for symbol, timestamps in grouped_data.items():
+        timestamps = sorted(set(timestamps))
+
+        for previous, current in zip(
+            timestamps, timestamps[1:]
+        ):
+            previous_local = previous.astimezone(
+                market_timezone
+            )
+            current_local = current.astimezone(
+                market_timezone
+            )
+
+            # Only compare bars within the same trading day
+            if previous_local.date() != current_local.date():
+                continue
+
+            # Initial version: regular weekday market hours
+            if previous_local.weekday() >= 5:
+                continue
+
+            if not (
+                time(9, 30) <= previous_local.time() < time(16, 0)
+                and time(9, 30) <= current_local.time() < time(16, 0)
+            ):
+                continue
+
+            expected = previous + timedelta(
+                minutes=interval_minutes
+            )
+
+            missing = []
+
+            # Identify each missing time interval
+            while expected < current:
+                missing.append(
+                    normalize_timestamp(
+                        expected.isoformat()
+                    )
+                )
+
+                expected += timedelta(
+                    minutes=interval_minutes
+                )
+
+            if missing:
+                gaps.append({
+                    "symbol": symbol,
+                    "missing_timestamps": missing
+                })
+
+    return gaps
+
 
 
 
