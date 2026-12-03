@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SMC Chart</title>
+<style>
+:root {
+  --bg: #0c1117; --surface: #121a23; --fg: #e5e9ef; --muted: #8995a6; --line: #232f3d; --grid: #19232e;
+  --bull: #2cc690; --bear: #f06d6b; --bos: #7aa2ff; --choch: #f4a53c; --swing: #6f7b8c;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 14px/1.4 var(--sans); display: flex; flex-direction: column; }
+header { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--surface); }
+h1 { font-size: 15px; margin: 0; font-weight: 600; letter-spacing: 0.02em; }
+.file { font: 12px var(--mono); color: var(--muted); }
+.group { display: flex; align-items: center; gap: 6px; }
+.group label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+select, input[type=number] { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: 13px var(--sans); }
+input[type=number] { width: 64px; }
+.chip { font: 500 12px var(--sans); color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.chip i { width: 8px; height: 8px; border-radius: 2px; background: var(--sw); opacity: .35; }
+.chip[aria-pressed=true] { color: var(--fg); border-color: var(--sw); }
+.chip[aria-pressed=true] i { opacity: 1; }
+:focus-visible { outline: 2px solid var(--bos); outline-offset: 2px; }
+.body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 260px; }
+@media (max-width: 860px) { .body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 180px; } }
+.chartcol { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#readout { font: 12px var(--mono); color: var(--muted); padding: 8px 14px; display: flex; flex-wrap: wrap; gap: 4px 14px; border-bottom: 1px solid var(--line); min-height: 34px; }
+#readout b { color: var(--fg); font-weight: 500; }
+#readout .tr { margin-left: auto; font: 600 11px var(--sans); text-transform: uppercase; letter-spacing: .05em; }
+#stage { position: relative; flex: 1; min-height: 0; cursor: crosshair; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+aside { border-left: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; min-height: 0; }
+@media (max-width: 860px) { aside { border-left: 0; border-top: 1px solid var(--line); } }
+.stats { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--line); }
+.stat { padding: 9px 12px; border-bottom: 1px solid var(--grid); }
+.stat:nth-child(odd) { border-right: 1px solid var(--grid); }
+.stat .k { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.stat .v { font: 500 16px var(--mono); margin-top: 1px; }
+.logh { padding: 9px 12px; font-size: 12px; font-weight: 600; border-bottom: 1px solid var(--line); }
+.logh span { color: var(--muted); font-weight: 400; }
+ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+li { display: grid; grid-template-columns: 78px 50px 1fr; gap: 8px; align-items: center; padding: 6px 12px; font: 11px var(--mono); cursor: pointer; border-bottom: 1px solid var(--grid); }
+li:hover { background: var(--bg); }
+.tag { font: 600 9px var(--sans); letter-spacing: .05em; padding: 2px 5px; border-radius: 3px; color: var(--surface); text-align: center; }
+.tag.BOS { background: var(--bos); } .tag.CHOCH { background: var(--choch); }
+.bull { color: var(--bull); } .bear { color: var(--bear); }
+#msg { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: var(--muted); }
+.hint { padding: 7px 14px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<header>
+  <h1>SMC Chart</h1>
+  <span class="file" id="file">loading…</span>
+  <div class="group"><label for="tf">Timeframe</label>
+    <select id="tf"></select></div>
+  <div class="group"><label for="last">Bars</label>
+    <select id="last">
+      <option>500</option><option>2000</option><option>5000</option><option>10000</option><option>20000</option>
+    </select></div>
+  <div class="group"><label for="swing">Swing</label><input type="number" id="swing" value="3" min="1" max="20"></div>
+  <div class="group"><label for="gap">Min FVG</label><input type="number" id="gap" value="0.65" min="0" max="5" step="0.05"></div>
+  <div class="group"><label for="fvglen">FVG length</label><input type="number" id="fvglen" value="25" min="3" max="500" step="1"></div>
+  <div class="group" role="group" aria-label="Layers">
+    <button class="chip" data-layer="structure" style="--sw: var(--bos)" aria-pressed="true"><i></i>BOS / CHOCH</button>
+    <button class="chip" data-layer="fvg" style="--sw: var(--bull)" aria-pressed="true"><i></i>FVG</button>
+    <button class="chip" data-layer="mit" style="--sw: var(--muted)" aria-pressed="true"><i></i>Mitigated</button>
+    <button class="chip" data-layer="trend" style="--sw: var(--choch)" aria-pressed="true"><i></i>Trend</button>
+    <button class="chip" data-layer="swings" style="--sw: var(--swing)" aria-pressed="true"><i></i>Swings</button>
+  </div>
+</header>
+<div class="body">
+  <div class="chartcol">
+    <div id="readout"></div>
+    <div id="stage"><canvas id="cv"></canvas><div id="msg"></div></div>
+    <div class="hint">Drag to pan · scroll to zoom · double-click to jump to the latest bars</div>
+  </div>
+  <aside>
+    <div class="stats" id="stats"></div>
+    <div class="logh">Structure log <span>(click to jump)</span></div>
+    <ul id="log"></ul>
+  </aside>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const layers = { structure: true, fvg: true, mit: true, trend: true, swings: true };
+let D = null;                 // analysis payload from the server
+let view = { right: 0, bars: 150 };
+let hover = -1;
+let drag = null;
+
+const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const pad2 = (n) => String(n).padStart(2, '0');
+function fmtTime(t, withDate) {
+  const d = new Date(t * 1000);
+  const hm = pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes());
+  return withDate ? pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate()) + ' ' + hm : hm;
+}
+function fmtPrice(p) { return p >= 1000 ? p.toFixed(1) : p >= 10 ? p.toFixed(2) : p.toFixed(4); }
+function niceStep(range, target) {
+  const raw = range / target, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+  return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * mag;
+}
+
+async function load() {
+  const tf = $('tf').value || '', last = $('last').value, swing = $('swing').value, gap = $('gap').value, fvglen = $('fvglen').value;
+  $('msg').style.display = 'flex'; $('msg').textContent = 'Analyzing…';
+  const r = await fetch('/api/analyze?tf=' + tf + '&last=' + last + '&swing=' + swing + '&gap=' + gap + '&fvglen=' + fvglen);
+  D = await r.json();
+  $('msg').style.display = 'none';
+  if (!$('tf').options.length) {
+    const opts = [1, 3, 5, 15, 30, 60, 240, 1440].filter((m) => m >= D.base_tf);
+    $('tf').innerHTML = opts.map((m) => '<option value="' + m + '"' + (m === D.tf ? ' selected' : '') + '>' +
+      (m >= 1440 ? '1d' : m >= 60 ? (m / 60) + 'h' : m + 'm') + '</option>').join('');
+  }
+  $('file').textContent = D.file + ' · ' + D.total_base_bars.toLocaleString() + ' ' + D.base_tf + 'm bars loaded';
+  view.bars = Math.min(150, D.candles.length);
+  view.right = D.candles.length;
+  panels(); redraw();
+}
+
+function panels() {
+  const ev = D.events, n = D.candles.length;
+  const bos = ev.filter((e) => e.type === 'BOS').length, ch = ev.length - bos;
+  const open = D.fvgs.filter((f) => f.mit == null).length;
+  const tr = D.trend_at[n - 1];
+  $('stats').innerHTML =
+    '<div class="stat"><div class="k">Trend now</div><div class="v ' + (tr > 0 ? 'bull' : tr < 0 ? 'bear' : '') + '">' + (tr > 0 ? 'Bullish' : tr < 0 ? 'Bearish' : 'n/a') + '</div></div>' +
+    '<div class="stat"><div class="k">Swings</div><div class="v">' + D.swings.length + '</div></div>' +
+    '<div class="stat"><div class="k">BOS / CHOCH</div><div class="v">' + bos + ' / ' + ch + '</div></div>' +
+    '<div class="stat"><div class="k">FVG open</div><div class="v">' + open + '<span style="color:var(--muted);font-size:11px"> of ' + D.fvgs.length + '</span></div></div>';
+  $('log').innerHTML = ev.map((e, k) => [e, k]).reverse().slice(0, 300).map(([e, k]) =>
+    '<li data-k="' + k + '"><span>' + fmtTime(D.candles[e.to][0], true) + '</span><span class="tag ' + e.type + '">' + e.type +
+    '</span><span><span class="' + e.dir + '">' + (e.dir === 'bull' ? '▲' : '▼') + '</span> ' + fmtPrice(e.level) + '</span></li>').join('');
+}
+
+function draw() {
+  if (!D) return;
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  if (!W || !H) return;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const C = { bull: css('--bull'), bear: css('--bear'), bos: css('--bos'), choch: css('--choch'), grid: css('--grid'),
+              muted: css('--muted'), swing: css('--swing'), surface: css('--surface') };
+  const cs = D.candles, n = cs.length;
+  const padL = 8, padR = 72, padT = 20, padB = 24, pw = W - padL - padR, ph = H - padT - padB;
+  const step = pw / view.bars, left = view.right - view.bars;
+  const x = (i) => padL + (i - left + 0.5) * step;
+  const i0 = Math.max(0, Math.floor(left)), i1 = Math.min(n - 1, Math.ceil(view.right));
+  if (i1 < i0) return;
+
+  let lo = Infinity, hi = -Infinity;
+  for (let i = i0; i <= i1; i++) { if (cs[i][3] < lo) lo = cs[i][3]; if (cs[i][2] > hi) hi = cs[i][2]; }
+  const sp = (hi - lo) || 1; lo -= sp * 0.08; hi += sp * 0.08;
+  const y = (p) => padT + (hi - p) / (hi - lo) * ph;
+
+  ctx.font = '11px ' + css('--mono'); ctx.textBaseline = 'middle';
+  const ts = niceStep(hi - lo, 8);
+  for (let p = Math.ceil(lo / ts) * ts; p <= hi; p += ts) {
+    ctx.strokeStyle = C.grid; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(padL, Math.round(y(p)) + .5); ctx.lineTo(W - padR, Math.round(y(p)) + .5); ctx.stroke();
+    ctx.fillStyle = C.muted; ctx.textAlign = 'left'; ctx.fillText(fmtPrice(p), W - padR + 8, y(p));
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillStyle = C.muted;
+  const every = Math.max(1, Math.round(view.bars / (pw / 90)));
+  for (let i = Math.ceil(left / every) * every; i <= view.right; i += every) {
+    if (i < 0 || i >= n) continue;
+    ctx.fillText(fmtTime(cs[i][0], D.tf >= 60 || view.bars * D.tf > 1000), x(i), H - padB + 7);
+  }
+
+  if (layers.trend) {
+    for (let i = i0; i <= i1; i++) {
+      const t = D.trend_at[i]; if (!t) continue;
+      ctx.fillStyle = t > 0 ? C.bull : C.bear; ctx.globalAlpha = .85;
+      ctx.fillRect(padL + (i - left) * step, 4, Math.ceil(step) + .5, 5);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  if (layers.fvg) {
+    for (const z of D.fvgs) {
+      const end = z.end + 1;
+      if (end < left || z.start > view.right) continue;
+      const open = z.mit == null;
+      if (!open && !layers.mit) continue;
+      const x0 = padL + (z.start - left) * step;
+      const x1 = padL + (end - left) * step;
+      const col = z.dir === 'bull' ? C.bull : C.bear;
+      ctx.fillStyle = col; ctx.globalAlpha = open ? .2 : .08;
+      ctx.fillRect(x0, y(z.top), x1 - x0, y(z.bottom) - y(z.top));
+      ctx.globalAlpha = open ? .7 : .3; ctx.strokeStyle = col;
+      if (!open) ctx.setLineDash([3, 3]);
+      ctx.strokeRect(x0 + .5, y(z.top) + .5, x1 - x0 - 1, Math.max(1, y(z.bottom) - y(z.top) - 1));
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+      if (open && y(z.bottom) - y(z.top) > 12 && x1 - x0 > 34) {
+        ctx.fillStyle = col; ctx.font = '600 10px ' + css('--sans'); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        ctx.fillText('FVG', x1 - 4, (y(z.top) + y(z.bottom)) / 2);
+      }
+    }
+  }
+
+  const bw = Math.max(1, Math.min(14, step * 0.68));
+  for (let i = i0; i <= i1; i++) {
+    const [, o, h, l, c] = cs[i], up = c >= o;
+    ctx.strokeStyle = ctx.fillStyle = up ? C.bull : C.bear; ctx.lineWidth = 1;
+    const px = Math.round(x(i)) + .5;
+    ctx.beginPath(); ctx.moveTo(px, y(h)); ctx.lineTo(px, y(l)); ctx.stroke();
+    ctx.fillRect(x(i) - bw / 2, y(Math.max(o, c)), bw, Math.max(1, Math.abs(y(o) - y(c))));
+  }
+
+  if (layers.swings) {
+    const vis = D.swings.filter((s) => s.i >= left - 1 && s.i <= view.right + 1);
+    ctx.strokeStyle = C.swing; ctx.globalAlpha = .55; ctx.setLineDash([2, 3]); ctx.beginPath();
+    vis.forEach((s, j) => j ? ctx.lineTo(x(s.i), y(s.p)) : ctx.moveTo(x(s.i), y(s.p)));
+    ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    const labels = step > 6;
+    ctx.font = '600 10px ' + css('--sans'); ctx.textAlign = 'center';
+    for (const s of vis) {
+      ctx.fillStyle = C.swing; ctx.beginPath(); ctx.arc(x(s.i), y(s.p), 2.5, 0, 7); ctx.fill();
+      if (labels) { ctx.fillStyle = C.muted; ctx.textBaseline = s.type === 'H' ? 'bottom' : 'top'; ctx.fillText(s.tag, x(s.i), y(s.p) + (s.type === 'H' ? -6 : 6)); }
+    }
+  }
+
+  if (layers.structure) {
+    for (const e of D.events) {
+      if (e.to < left || e.from > view.right) continue;
+      const col = e.type === 'CHOCH' ? C.choch : C.bos;
+      const x0 = x(e.from), x1 = x(e.to), yy = Math.round(y(e.level)) + .5;
+      ctx.strokeStyle = col; ctx.lineWidth = e.type === 'CHOCH' ? 1.8 : 1.3;
+      if (e.type === 'BOS') ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x1, yy); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x1, yy, 3, 0, 7); ctx.fill();
+      if (step < 3 && x1 - x0 < 40) continue;
+      ctx.font = '600 10px ' + css('--sans');
+      const tw = ctx.measureText(e.type).width + 10, th = 15, cx = (x0 + x1) / 2, ty = e.dir === 'bull' ? yy - th - 3 : yy + 3;
+      ctx.fillStyle = col; ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(cx - tw / 2, ty, tw, th, 4); else ctx.rect(cx - tw / 2, ty, tw, th);
+      ctx.fill(); ctx.fillStyle = C.surface; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(e.type, cx, ty + th / 2 + .5);
+    }
+  }
+
+  const lastK = cs[Math.min(i1, n - 1)], ly = y(lastK[4]);
+  ctx.fillStyle = lastK[4] >= lastK[1] ? C.bull : C.bear; ctx.fillRect(W - padR + 2, ly - 9, padR - 4, 18);
+  ctx.fillStyle = C.surface; ctx.font = '500 11px ' + css('--mono'); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText(fmtPrice(lastK[4]), W - padR + 6, ly + .5);
+
+  if (hover >= 0 && hover < n) {
+    ctx.strokeStyle = C.muted; ctx.globalAlpha = .6; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(Math.round(x(hover)) + .5, padT); ctx.lineTo(Math.round(x(hover)) + .5, H - padB); ctx.stroke();
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+  }
+}
+
+function readout() {
+  if (!D) return;
+  const i = hover >= 0 ? hover : D.candles.length - 1, k = D.candles[i], t = D.trend_at[i];
+  $('readout').innerHTML = '<span><b>' + fmtTime(k[0], true) + ' UTC</b></span><span>O <b>' + fmtPrice(k[1]) + '</b></span><span>H <b>' + fmtPrice(k[2]) +
+    '</b></span><span>L <b>' + fmtPrice(k[3]) + '</b></span><span>C <b>' + fmtPrice(k[4]) + '</b></span><span>V <b>' + k[5].toFixed(2) + '</b></span>' +
+    '<span class="tr ' + (t > 0 ? 'bull' : t < 0 ? 'bear' : '') + '">' + (t > 0 ? 'Bullish structure' : t < 0 ? 'Bearish structure' : 'No structure yet') + '</span>';
+}
+function redraw() { draw(); readout(); }
+
+function clampView() {
+  const n = D.candles.length;
+  view.bars = Math.min(Math.max(view.bars, 15), Math.max(15, n));
+  view.right = Math.min(Math.max(view.right, Math.min(view.bars, n)), n + view.bars * 0.2);
+}
+function idxAt(clientX) {
+  const r = cv.getBoundingClientRect(), pw = r.width - 8 - 72;
+  return Math.floor(view.right - view.bars + (clientX - r.left - 8) / (pw / view.bars));
+}
+
+cv.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, right: view.right }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', (e) => {
+  if (!D) return;
+  if (drag) {
+    const pw = cv.clientWidth - 80;
+    view.right = drag.right - (e.clientX - drag.x) / (pw / view.bars); clampView();
+  }
+  const i = idxAt(e.clientX); hover = i >= 0 && i < D.candles.length ? i : -1; redraw();
+});
+cv.addEventListener('pointerup', () => { drag = null; });
+cv.addEventListener('pointerleave', () => { hover = -1; redraw(); });
+cv.addEventListener('wheel', (e) => {
+  if (!D) return; e.preventDefault();
+  const r = cv.getBoundingClientRect(), pw = r.width - 80, frac = (e.clientX - r.left - 8) / pw;
+  const anchor = view.right - view.bars + frac * view.bars;
+  view.bars *= e.deltaY > 0 ? 1.15 : 1 / 1.15; clampView();
+  view.right = anchor + (1 - frac) * view.bars; clampView(); redraw();
+}, { passive: false });
+cv.addEventListener('dblclick', () => { if (!D) return; view.bars = Math.min(150, D.candles.length); view.right = D.candles.length; redraw(); });
+
+$('log').addEventListener('click', (e) => {
+  const li = e.target.closest('li'); if (!li) return;
+  const ev = D.events[+li.dataset.k]; view.right = ev.to + view.bars / 2; clampView(); redraw();
+});
+document.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => {
+  const k = b.dataset.layer; layers[k] = !layers[k]; b.setAttribute('aria-pressed', String(layers[k])); redraw();
+}));
+['tf', 'last', 'swing', 'gap', 'fvglen'].forEach((id) => $(id).addEventListener('change', load));
+new ResizeObserver(redraw).observe($('stage'));
+fetch('/api/config').then((r) => r.json()).then((c) => {
+  $('swing').value = c.swing; $('gap').value = c.gap; $('fvglen').value = c.fvglen;
+  const opt = [...$('last').options].find((o) => +o.value === c.last);
+  if (opt) $('last').value = opt.value;
+  load();
+});
+</script>
+</body>
+</html>
