@@ -1,7 +1,11 @@
 
 import csv
 
-from backend.validation import validate_candle, remove_duplicates
+from backend.validation import (
+    validate_candle,
+    remove_duplicates,
+    normalize_timestamp
+)
 
 
 def load_stock_data(filename):
@@ -28,6 +32,7 @@ def load_stock_data(filename):
                 if errors:
                     rejected.append((row_number, errors))
                 else:
+                    candle["timestamp"] = normalize_timestamp( candle["timestamp"])
                     records.append(candle)
 
             except (ValueError, TypeError, KeyError) as error:

@@ -79,5 +79,40 @@ class TestStockValidation(unittest.TestCase):
         self.assertIn("Invalid stock symbol", errors)
 
 
+from backend.validation import normalize_timestamp
+
+
+class TestTimestampNormalization(unittest.TestCase):
+
+    # Test 9: Convert Eastern time to UTC
+    def test_timezone_conversion(self):
+        timestamp = "2026-11-18T09:30:00-05:00"
+
+        result = normalize_timestamp(timestamp)
+
+        self.assertEqual(
+            result,
+            "2026-11-18T14:30:00Z"
+        )
+
+    # Test 10: Equivalent timestamps
+    def test_equivalent_timestamps(self):
+        first = "2026-11-18T14:30:00Z"
+        second = "2026-11-18T09:30:00-05:00"
+
+        self.assertEqual(
+            normalize_timestamp(first),
+            normalize_timestamp(second)
+        )
+
+    # Test 11: Reject timestamps without timezone
+    def test_missing_timezone_normalization(self):
+        timestamp = "2026-11-18T09:30:00"
+
+        with self.assertRaises(ValueError):
+            normalize_timestamp(timestamp)
+
+
+
 if __name__ == "__main__":
     unittest.main()

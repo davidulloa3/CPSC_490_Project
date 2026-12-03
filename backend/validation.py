@@ -1,6 +1,7 @@
 
 from datetime import datetime
 from math import isfinite
+from datetime import datetime, timezone
 
 
 REQUIRED_FIELDS = [
@@ -97,6 +98,26 @@ def remove_duplicates(candles):
         unique_candles.append(candle)
 
     return unique_candles
+
+
+def normalize_timestamp(timestamp):
+    # Convert timestamp string into a datetime object
+    date = datetime.fromisoformat(
+        timestamp.replace("Z", "+00:00")
+    )
+
+    # Make sure the timestamp includes a timezone
+    if date.tzinfo is None or date.utcoffset() is None:
+        raise ValueError("Timestamp must include a timezone")
+
+    # Convert timestamp to UTC
+    utc_date = date.astimezone(timezone.utc)
+
+    # Return standardized ISO 8601 timestamp
+    return utc_date.isoformat(
+        timespec="seconds"
+    ).replace("+00:00", "Z")
+
 
 
 if __name__ == "__main__":
